@@ -8,7 +8,7 @@ export const CONFIG = {
   // Debe coincidir con MQTT_PREFIJO de secrets.h
   prefijo: 'invernadero-525e9b7597',
   // Si no llega un estado en este tiempo, se considera que el invernadero está desconectado
-  segundosSinDatos: 60,
+  segundosSinDatos: 90,
 };
 
 // Rangos ORIENTATIVOS para cebolla (Allium cepa) en invernadero pequeño.

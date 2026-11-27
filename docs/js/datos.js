@@ -75,7 +75,9 @@ export class Datos {
   ponerEstado(e) {
     const ahora = Date.now();
     this.estado = e;
-    this.estadoRecibido = ahora;
+    // Hora del dato = la que puso la DevKit (no la de llegada): el broker guarda el
+    // último estado y lo entrega al abrir la página aunque tenga horas de viejo.
+    this.estadoRecibido = e.ts > 1700000000 ? Math.min(ahora, e.ts * 1000) : ahora;
     // Hora del dato: la de la DevKit si la tiene; si no, la de llegada
     const ts = e.ts > 1700000000 ? e.ts : Math.round(ahora / 1000);
     const ultimo = this.vivo[this.vivo.length - 1];

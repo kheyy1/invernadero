@@ -159,10 +159,14 @@ function generarTextos(r, cfg, estado) {
   const sueloPegado = r.suelo && r.suelo.max - r.suelo.min < 1 && r.horasDatos > 1;
   if (sueloRoto) {
     rec.push({ nivel: 'critico', titulo: 'Revisa el sensor de suelo',
-      texto: `Marca 0 % con valor crudo ${estado.sc} (el máximo del ADC). Casi siempre es el cable de AO desconectado o el sensor fuera de la tierra. Mientras tanto, el control cree que el suelo está seco y riega cada ${cfg.esperaMin} min.` });
+      texto: `Marca 0 % con valor crudo ${estado.sc} (el máximo del ADC): al GPIO 34 le llegan 3,3 V o más todo el tiempo. Revisa que VCC del sensor vaya al riel de 3,3 V (no al de 5 V), GND al negativo y AO al GPIO 34, y que la sonda esté enterrada. Mientras tanto el riego automático queda en pausa; el botón Regar sí funciona.` });
   } else if (sueloPegado) {
     rec.push({ nivel: 'serio', titulo: 'El sensor de suelo no cambia',
       texto: `La humedad del suelo se quedó en ${num(r.suelo.prom)} % todo el tiempo, incluso después de regar. Revisa la conexión del sensor (GPIO 34) y su calibración.` });
+  }
+  if (estado && estado.arr === 'bajo voltaje') {
+    rec.push({ nivel: 'critico', titulo: 'La DevKit se reinicia por bajo voltaje',
+      texto: `Su último arranque fue por un corte de voltaje${estado.nr ? ` (${estado.nr} reinicios seguidos)` : ''}. Suele pasar cuando arranca la bomba o el ventilador y la fuente no alcanza. Revisa el cargador (5 V, 3 A), que los cables de la bornera estén firmes y cortos, y los condensadores junto a la DevKit.` });
   }
   if (r.errDht > 0.15) {
     rec.push({ nivel: 'serio', titulo: 'El DHT11 falla seguido',

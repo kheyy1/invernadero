@@ -366,7 +366,8 @@ function pintar() {
   if (ui.vista === 'ajustes') pintarAjustes();
 }
 
-function fresco() { return datos.estadoFresco(CONFIG.segundosSinDatos); }
+// ¿El invernadero está conectado? Dato reciente Y el broker no avisó que se desconectó
+function fresco() { return datos.estadoFresco(CONFIG.segundosSinDatos) && ui.online.devkit !== false; }
 
 function pintarConexiones() {
   const c = conexion.estadoConexion;
@@ -494,6 +495,7 @@ function pintarControles() {
   if (e) {
     if (e.b) riego = 'La bomba está regando.';
     else if (!e.a) riego = 'Riego automático apagado.';
+    else if (e.sc >= 4050) riego = 'Riego automático en pausa: el sensor de suelo no da una lectura válida. El botón Regar sí funciona.';
     else if (e.prox > 0) riego = `El riego automático podrá volver a regar en ${duracion(e.prox)} (espera ${cfg.esperaMin} min entre riegos).`;
     else riego = `Riega solo cuando el suelo baje de ${cfg.sueloMin} %.`;
   }
@@ -539,6 +541,7 @@ function pintarSistema() {
     const senal = e.rssi >= -60 ? 'buena' : e.rssi >= -72 ? 'regular' : 'débil';
     filas.push(['Red', `${e.red === 'iphone' ? 'iPhone (datos móviles)' : 'WiFi de casa'} · señal ${senal} (${e.rssi} dBm)`]);
     filas.push(['Encendido', duracion(e.up)]);
+    if (e.arr) filas.push(['Último arranque', e.nr ? `${e.arr} · ${e.nr} reinicio${e.nr === 1 ? '' : 's'} seguidos ⚠` : e.arr]);
     filas.push(['Riegos desde que encendió', String(e.r)]);
     filas.push(['Sensor de movimiento', !e.pir ? 'Estabilizándose…' : e.mov ? 'Detectando movimiento' : 'Sin movimiento']);
     filas.push(['Sensor de suelo (crudo)', `${e.sc} de 4095${e.sc >= 4050 ? ' · ¿desconectado?' : ''}`]);
