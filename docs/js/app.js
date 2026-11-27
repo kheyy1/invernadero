@@ -439,15 +439,15 @@ function pintarMetricas() {
   const serieHoy = datos.serie(hoy.getTime() / 1000, ahoraS());
   for (const art of $$('.metrica')) {
     const campo = art.dataset.var;
-    let v = e ? e[campo] : null;
-    if (campo === 's' && e && e.sc >= 4050 && e.s === 0) v = null;   // sensor desconectado
+    const v = e ? e[campo] : null;
     const dec = campo === 't' ? 1 : 0;
     $('[data-valor]', art).textContent = v == null ? (e && campo !== 's' ? 'Error' : '—') : num(v, dec);
     art.classList.toggle('viejo', !fr);
     const chip = $('[data-chip]', art);
     const nv = nivel(campo, v);
-    if (campo === 's' && e && e.sc >= 4050 && e.s === 0) {
-      chip.className = 'chip critico'; chip.replaceChildren(icono('critico'), 'Revisar sensor');
+    // Crudo al máximo (4095): con este sensor es lo normal EN EL AIRE (o desconectado)
+    if (campo === 's' && e && e.sc >= 4050) {
+      chip.className = 'chip serio'; chip.replaceChildren(icono('serio'), 'Seco · ¿en el aire?');
     } else if (campo !== 's' && e && v == null) {
       chip.className = 'chip critico'; chip.replaceChildren(icono('critico'), 'Error DHT11');
     } else if (nv) {
@@ -494,9 +494,7 @@ function pintarControles() {
   let riego = '—';
   if (e) {
     if (e.b) riego = 'La bomba está regando.';
-    else if (!e.a) riego = 'Riego automático apagado.';
-    else if (e.sc >= 4050) riego = 'Riego automático en pausa: el sensor de suelo no da una lectura válida. El botón Regar sí funciona.';
-    else if (e.prox > 0) riego = `El riego automático podrá volver a regar en ${duracion(e.prox)} (espera ${cfg.esperaMin} min entre riegos).`;
+    else if (!e.a) riego = 'Riego automático apagado.';    else if (e.prox > 0) riego = `El riego automático podrá volver a regar en ${duracion(e.prox)} (espera ${cfg.esperaMin} min entre riegos).`;
     else riego = `Riega solo cuando el suelo baje de ${cfg.sueloMin} %.`;
   }
   $('#riegoDesc').textContent = riego;
@@ -544,7 +542,7 @@ function pintarSistema() {
     if (e.arr) filas.push(['Último arranque', e.nr ? `${e.arr} · ${e.nr} reinicio${e.nr === 1 ? '' : 's'} seguidos ⚠` : e.arr]);
     filas.push(['Riegos desde que encendió', String(e.r)]);
     filas.push(['Sensor de movimiento', !e.pir ? 'Estabilizándose…' : e.mov ? 'Detectando movimiento' : 'Sin movimiento']);
-    filas.push(['Sensor de suelo (crudo)', `${e.sc} de 4095${e.sc >= 4050 ? ' · ¿desconectado?' : ''}`]);
+    filas.push(['Sensor de suelo (crudo)', `${e.sc} de 4095${e.sc >= 4050 ? ' · al máximo (¿en el aire?)' : ''}`]);
   }
   filas.push(['Datos guardados', `${datos.muestras5.length + datos.vivo.length} lecturas`]);
   $('#sistema').replaceChildren(...filas.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));

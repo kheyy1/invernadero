@@ -158,8 +158,8 @@ function generarTextos(r, cfg, estado) {
   const sueloRoto = estado && estado.sc >= 4050 && estado.s === 0;
   const sueloPegado = r.suelo && r.suelo.max - r.suelo.min < 1 && r.horasDatos > 1;
   if (sueloRoto) {
-    rec.push({ nivel: 'critico', titulo: 'Revisa el sensor de suelo',
-      texto: `Marca 0 % con valor crudo ${estado.sc} (el máximo del ADC): al GPIO 34 le llegan 3,3 V o más todo el tiempo. Revisa que VCC del sensor vaya al riel de 3,3 V (no al de 5 V), GND al negativo y AO al GPIO 34, y que la sonda esté enterrada. Mientras tanto el riego automático queda en pausa; el botón Regar sí funciona.` });
+    rec.push({ nivel: 'serio', titulo: '¿El sensor de suelo está en la tierra?',
+      texto: `Marca 0 % (valor crudo ${estado.sc}, el máximo). Con este sensor eso es lo normal si la sonda está en el aire; también pasa si está desconectado o la tierra está completamente seca. Mientras marque 0 %, el modo automático riega ${cfg.riegoS} s cada ${cfg.esperaMin} min: entierra la sonda junto a la planta o apaga el modo automático.` });
   } else if (sueloPegado) {
     rec.push({ nivel: 'serio', titulo: 'El sensor de suelo no cambia',
       texto: `La humedad del suelo se quedó en ${num(r.suelo.prom)} % todo el tiempo, incluso después de regar. Revisa la conexión del sensor (GPIO 34) y su calibración.` });
