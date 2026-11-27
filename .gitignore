@@ -1,0 +1,10 @@
+# Datos privados (WiFi, tokens, API keys)
+secrets.h
+
+# Carpetas de compilación
+build/
+
+# Herramientas y basura del sistema
+node_modules/
+.DS_Store
+Thumbs.db
