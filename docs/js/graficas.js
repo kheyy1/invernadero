@@ -407,7 +407,7 @@ export class FranjaActividad {
 
 // ---------- Mini línea para las tarjetas (sparkline) ----------
 export function sparkline(contenedor, serie, campo, color, desde, hasta) {
-  const ancho = 120, alto = 36;
+  const ancho = Math.max(120, contenedor.clientWidth), alto = 44;
   const pts = serie.filter(m => m[campo] != null);
   const svg = el('svg', { viewBox: `0 0 ${ancho} ${alto}`, width: ancho, height: alto, class: 'spark', 'aria-hidden': 'true' });
   if (pts.length >= 2) {
@@ -417,6 +417,9 @@ export function sparkline(contenedor, serie, campo, color, desde, hasta) {
     const X = (ts) => 2 + (ts - desde) / (hasta - desde) * (ancho - 8);
     const Y = (v) => 4 + (1 - (v - min) / (max - min)) * (alto - 8);
     const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.ts).toFixed(1)},${Y(p[campo]).toFixed(1)}`).join('');
+    const inicio = X(pts[0].ts);
+    const fin = X(pts[pts.length - 1].ts);
+    el('path', { d: d + ' L' + fin + ',' + alto + ' H' + inicio + ' Z', fill: color, opacity: 0.12 }, svg);
     el('path', { d, stroke: color, class: 'linea spark-linea' }, svg);
     const u = pts[pts.length - 1];
     el('circle', { cx: X(u.ts), cy: Y(u[campo]), r: 3, fill: color, class: 'punto' }, svg);
