@@ -1,7 +1,8 @@
 // Galería de fotos guardada en el navegador (IndexedDB: una base de datos del
 // navegador que acepta archivos grandes como imágenes). Guarda las últimas 40.
 // Las fotos se guardan YA descifradas, solo en este dispositivo.
-// En modo demostración se usa solo memoria (no se mezcla con las fotos reales).
+// También en modo demostración se usan estas fotos reales (la demo solo simula el historial).
+// persistente = false deja las fotos solo en memoria (por si no hay IndexedDB).
 
 const MAX_FOTOS = 40;
 

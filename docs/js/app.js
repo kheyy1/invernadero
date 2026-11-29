@@ -6,7 +6,7 @@
 import { CONFIG, CULTIVO } from './config.js';
 import { usarClave, hayClave, descifrarFoto } from './cripto.js';
 import { ConexionMqtt } from './conexion.js';
-import { ConexionDemo } from './demo.js';
+import { historialDemo } from './demo.js';
 import { Datos, aCsv } from './datos.js';
 import { Galeria } from './fotos.js';
 import { GraficaLinea, FranjaActividad, Cursor, sparkline, barraSegmentos, columnasHora,
@@ -70,7 +70,11 @@ const ui = {
   inicioRiego: null,           // cuándo vimos la bomba prenderse (para la barra de progreso)
   esperaPlanta: false,
 };
-let conexion, datos, galeria, modoDemo = false;
+// datos = lo que se MUESTRA. datosReales = lo que mandó el invernadero (se guarda en el navegador).
+// Sin demo son el mismo objeto. Con demo, "datos" tiene el historial simulado + lo real en vivo,
+// y "datosReales" sigue guardando todo lo real por debajo (exportar, CSV y borrar usan ese).
+let conexion, datos, datosReales, galeria, modoDemo = false;
+let demo = null;   // con demo: { hasta (s, fin de la simulación), pendientes: eventos que llegaron antes }
 
 const RANGOS_HIST = [[3600, '1 h'], [6 * 3600, '6 h'], [86400, '24 h'], [7 * 86400, '7 días'], [30 * 86400, '30 días']];
 const RANGOS_ANA = [[86400, '24 h'], [7 * 86400, '7 días'], [30 * 86400, '30 días']];
@@ -94,22 +98,49 @@ function conectar() {
   if (conexion) conexion.detener();
   ui.online = { devkit: null, cam: null };
   ui.fotos = []; ui.fotoSel = null; ui.fotoCifrada = null; ui.fotoError = null;
-  datos = new Datos(modoDemo ? null : 'inv');
-  galeria = new Galeria(!modoDemo);
-  conexion = modoDemo ? new ConexionDemo() : new ConexionMqtt();
+  if (demo) clearTimeout(demo.espera);
+  datosReales = new Datos('inv');
+  datos = modoDemo ? new Datos(null) : datosReales;   // null = la demo no se guarda
+  galeria = new Galeria(true);                         // las fotos siempre son las reales
+  conexion = new ConexionMqtt();                       // siempre el invernadero real
+  demo = null;
+  if (modoDemo) {
+    demo = { hasta: null, pendientes: [] };
+    // Si en 5 s no llega ninguna lectura real, se arma la demo igual (sin empalme)
+    demo.espera = setTimeout(() => armarDemo(null), 5000);
+  }
+  const conDemo = () => datos !== datosReales;
 
   conexion
     .on('conexion', () => pintar())
     .on('estado', (e) => {
       const antes = datos.estado;
-      datos.ponerEstado(e);
+      if (conDemo()) {
+        datosReales.ponerEstado(e);
+        if (!demo.hasta) armarDemo(e);   // la primera lectura real marca dónde termina la simulación
+        if (e.ts && e.ts < demo.hasta) {  // lectura vieja (invernadero apagado): solo para el panel
+          datos.estado = e; datos.estadoRecibido = e.ts * 1000;
+        } else datos.ponerEstado(e);
+      } else datos.ponerEstado(e);
       if (e.b && !antes?.b) ui.inicioRiego = Date.now();
       if (!e.b) ui.inicioRiego = null;
       pintar(); pintarDiferido();
     })
-    .on('config', (c) => { datos.ponerConfig(c); pintar(); })
-    .on('historial', (hst) => { datos.ponerHistorial(hst); pintarDiferido(); })
-    .on('eventos', (lista) => { datos.ponerEventos(lista); pintarEventos(); })
+    .on('config', (c) => { datos.ponerConfig(c); if (conDemo()) datosReales.ponerConfig(c); pintar(); })
+    .on('historial', (hst) => {
+      // Con demo, el historial real se guarda pero no se muestra (se muestra el simulado)
+      (conDemo() ? datosReales : datos).ponerHistorial(hst);
+      pintarDiferido();
+    })
+    .on('eventos', (lista) => {
+      if (conDemo()) {
+        datosReales.ponerEventos(lista);
+        // Se muestran solo los eventos reales de después de la simulación
+        if (!demo.hasta) demo.pendientes.push(...lista);
+        else datos.ponerEventos(lista.filter(([ts]) => ts > demo.hasta));
+      } else datos.ponerEventos(lista);
+      pintarEventos();
+    })
     .on('online', (quien, valor) => { ui.online[quien] = valor; pintar(); })
     .on('foto', (f) => recibirFoto(f))
     .on('fotoCifrada', (bytes) => recibirFotoCifrada(bytes));
@@ -117,6 +148,22 @@ function conectar() {
   conexion.iniciar();
   cargarGaleria();
   $('#swDemo').setAttribute('aria-checked', String(modoDemo));
+  pintarTodo();
+}
+
+// Arma el historial simulado de la demo. Termina en la primera lectura real (si
+// es reciente) y se empalma con sus valores, para que la gráfica siga sin saltos.
+function armarDemo(e) {
+  if (!demo || demo.hasta) return;
+  clearTimeout(demo.espera);
+  const ahora = ahoraS();
+  const reciente = e && e.ts > 1700000000 && ahora - e.ts < 1800;
+  demo.hasta = reciente ? e.ts : ahora;
+  const { m, eventos } = historialDemo({ hasta: demo.hasta, final: reciente ? e : null, cfg: datos.config || {} });
+  datos.ponerHistorial({ paso: 300, m });
+  datos.ponerEventos(eventos);
+  datos.ponerEventos(demo.pendientes.filter(([ts]) => ts > demo.hasta));
+  demo.pendientes = [];
   pintarTodo();
 }
 
@@ -216,7 +263,7 @@ function instalarInterfaz() {
       setTimeout(() => { $('#btnBorrarDatos').textContent = 'Borrar datos guardados'; }, 4000);
       return;
     }
-    datos.borrarTodo(); await galeria.borrarTodas(); ui.fotos = [];
+    datosReales.borrarTodo(); await galeria.borrarTodas(); ui.fotos = [];
     $('#btnBorrarDatos').textContent = 'Borrar datos guardados';
     aviso('Datos borrados de este dispositivo.', 'ok');
     pintarTodo();
@@ -224,10 +271,7 @@ function instalarInterfaz() {
 
   // Respaldo: pasar el historial guardado a otro computador
   $('#btnExportarRespaldo').addEventListener('click', exportarRespaldo);
-  $('#btnImportarRespaldo').addEventListener('click', () => {
-    if (modoDemo) return aviso('Desactiva el modo demostración para importar datos reales.', 'error');
-    $('#inRespaldo').click();   // abre el selector de archivos
-  });
+  $('#btnImportarRespaldo').addEventListener('click', () => $('#inRespaldo').click());   // abre el selector de archivos
   $('#inRespaldo').addEventListener('change', async (e) => {
     const archivo = e.target.files[0];
     e.target.value = '';        // así se puede volver a elegir el mismo archivo
@@ -249,7 +293,7 @@ function cambiarDemo(activar) {
   localStorage.setItem('inv.demo', activar ? '1' : '0');
   if (!activar && location.search.includes('demo')) history.replaceState(null, '', location.pathname + location.hash);
   conectar();
-  aviso(activar ? 'Modo demostración activado: los datos son simulados.' : 'Conectado al invernadero real.', 'ok');
+  aviso(activar ? 'Modo demostración: historial simulado; el estado en vivo y las fotos son reales.' : 'Mostrando solo los datos reales.', 'ok');
 }
 
 function aplicarTema(tema) {
@@ -271,7 +315,7 @@ const NOMBRES_CMD = { regar: 'Regar', vent_on: 'Prender ventilador', vent_off: '
   auto_on: 'Activar automático', auto_off: 'Desactivar automático', foto: 'Foto', planta: 'Análisis', estado: 'Prueba' };
 
 async function ejecutar(c) {
-  if (!modoDemo && !hayClave()) {
+  if (!hayClave()) {   // también en demo: los controles mueven el invernadero real
     aviso('Para controlar el invernadero escribe la clave en Ajustes.', 'error');
     location.hash = 'ajustes';
     setTimeout(() => $('#inClave').focus(), 100);
@@ -402,8 +446,11 @@ function pintarAviso() {
   const a = $('#aviso');
   let contenido = null, tipo = 'info';
   if (modoDemo) {
-    contenido = [h('span', {}, h('strong', {}, 'Modo demostración: '), 'los datos y las fotos son simulados.'),
-      h('button', { class: 'btn chico', type: 'button', onclick: () => cambiarDemo(false) }, 'Ver el invernadero real')];
+    const desde = demo?.hasta ? ` hasta las ${formatoHora(demo.hasta)}` : '';
+    contenido = [h('span', {}, h('strong', {}, 'Modo demostración: '),
+      `el historial${desde} (gráficas, eventos pasados y análisis) es simulado. El estado en vivo, los controles y las fotos son reales.`,
+      fresco() ? '' : ' Ahora el invernadero no está enviando datos.'),
+      h('button', { class: 'btn chico', type: 'button', onclick: () => cambiarDemo(false) }, 'Ver solo datos reales')];
   } else if (conexion.estadoConexion !== 'conectado') {
     contenido = [h('span', {}, conexion.estadoConexion === 'error'
       ? 'No se pudo cargar la librería de conexión. Revisa tu internet y recarga la página.'
@@ -480,14 +527,14 @@ function pintarControles() {
   const e = datos.estado;
   const cfg = { riegoS: 3, sueloMin: 45, esperaMin: 20, tOn: 29, tOff: 27, hOn: 80, hOff: 75, ...(datos.config || {}) };
   const fr = fresco();
-  const sinClave = !modoDemo && !hayClave();
+  const sinClave = !hayClave();
   const listo = fr && conexion.estadoConexion === 'conectado';
 
   // Botones con comando: deshabilitados si el invernadero no está, y "ocupados" mientras esperan respuesta
   for (const b of $$('[data-cmd]')) {
     const c = b.dataset.cmd;
     const esCam = c === 'foto' || c === 'planta';
-    b.disabled = !listo || (esCam && ui.online.cam === false && !modoDemo) || (c === 'regar' && e?.b);
+    b.disabled = !listo || (esCam && ui.online.cam === false) || (c === 'regar' && e?.b);
     b.classList.toggle('ocupado', ui.pendientes.has(c) || (c === 'planta' && ui.esperaPlanta));
     b.setAttribute('aria-busy', String(ui.pendientes.has(c)));
   }
@@ -677,7 +724,9 @@ function pintarTabla(serie) {
 }
 
 function descargarCsv(desde) {
-  const serie = datos.serie(desde, ahoraS() + 60);
+  // Siempre los datos reales: un CSV con datos simulados se podría confundir con mediciones
+  const serie = datosReales.serie(desde, ahoraS() + 60);
+  if (modoDemo && serie.length) aviso('En modo demostración el CSV trae solo los datos reales, no los simulados.');
   if (!serie.length) return aviso('No hay datos para descargar.', 'error');
   const blob = new Blob(['﻿' + aCsv(serie)], { type: 'text/csv;charset=utf-8' });
   const a = h('a', { href: URL.createObjectURL(blob), download: `invernadero-${new Date().toISOString().slice(0, 10)}.csv` });
@@ -685,11 +734,10 @@ function descargarCsv(desde) {
 }
 
 // Descarga un archivo .json con todo el historial guardado en este navegador.
-// En modo demo no se permite: así los datos simulados nunca pasan a la vista real.
+// Usa siempre los datos reales (aunque esté la demo): lo simulado nunca sale en un respaldo.
 function exportarRespaldo() {
-  if (modoDemo) return aviso('En modo demostración los datos son simulados: desactívalo para exportar los reales.', 'error');
-  if (!datos.muestras5.length && !datos.vivo.length) return aviso('No hay datos para exportar.', 'error');
-  const blob = new Blob([JSON.stringify(datos.respaldo())], { type: 'application/json' });
+  if (!datosReales.muestras5.length && !datosReales.vivo.length) return aviso('No hay datos para exportar.', 'error');
+  const blob = new Blob([JSON.stringify(datosReales.respaldo())], { type: 'application/json' });
   // Fecha y hora LOCAL en el nombre (toISOString daría la hora UTC, 5 h adelantada)
   const d = new Date(), dos = (n) => String(n).padStart(2, '0');
   const fecha = `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}_${dos(d.getHours())}-${dos(d.getMinutes())}`;
@@ -702,7 +750,7 @@ function exportarRespaldo() {
 async function importarRespaldo(archivo) {
   try {
     const r = JSON.parse(await archivo.text());
-    const n = datos.importar(r);
+    const n = datosReales.importar(r);   // se junta con los datos reales (con demo no se ve hasta salir de ella)
     aviso(`Respaldo importado: ${n.muestras} muestras de 5 min, ${n.vivo} lecturas en vivo y ${n.eventos} eventos nuevos.`, 'ok');
     pintarTodo();
   } catch (err) {
@@ -849,14 +897,15 @@ function pintarFotos() {
 // ======================================================================
 function pintarAjustes() {
   const est = $('#estadoClave');
-  if (modoDemo) est.textContent = 'En modo demostración no se necesita clave.';
-  else if (hayClave()) { est.replaceChildren(icono('ok', 'icono-linea ok'), 'Clave guardada en este dispositivo.'); }
+  if (hayClave()) { est.replaceChildren(icono('ok', 'icono-linea ok'), 'Clave guardada en este dispositivo.'); }
   else est.replaceChildren(icono('aviso', 'icono-linea aviso'), 'Sin clave: solo puedes ver los datos.');
   $('#btnProbarClave').disabled = !fresco();
-  const dias = datos.primerTs() < Infinity ? (ahoraS() - datos.primerTs()) / 86400 : 0;
-  $('#infoDatos').textContent = `${datos.muestras5.length} muestras de 5 min y ${datos.vivo.length} lecturas en vivo` +
-    (dias ? ` (desde hace ${num(dias, 1)} días)` : '') + `, ${datos.eventos.length} eventos y ${ui.fotos.length} fotos.` +
-    (modoDemo ? ' Los datos de la demostración no se guardan.' : '');
+  // Siempre los datos REALES guardados (la demo no se guarda)
+  const r = datosReales;
+  const dias = r.primerTs() < Infinity ? (ahoraS() - r.primerTs()) / 86400 : 0;
+  $('#infoDatos').textContent = `Datos reales: ${r.muestras5.length} muestras de 5 min y ${r.vivo.length} lecturas en vivo` +
+    (dias ? ` (desde hace ${num(dias, 1)} días)` : '') + `, ${r.eventos.length} eventos y ${ui.fotos.length} fotos.` +
+    (modoDemo ? ' El historial simulado de la demostración no se guarda.' : '');
 }
 
 iniciar();
