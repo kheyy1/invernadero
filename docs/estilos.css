@@ -126,7 +126,9 @@ svg { width: 20px; height: 20px; flex: none; }
 .pastilla.ok i { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
 .pastilla.espera i { background: var(--aviso); animation: latido 1.4s ease-in-out infinite; }
 .pastilla.mal i { background: var(--critico); }
-.pastilla.demo { background: var(--aviso); color: #0b0b0b; border-color: transparent; font-weight: 700; letter-spacing: .04em; }
+/* Modo demo: discreto (gris, sin color de alerta) pero visible */
+.pastilla.demo { font-weight: 600; letter-spacing: .04em; }
+.nota-demo { color: var(--texto-2); font-size: 12px; text-align: center; margin: 4px 0 0; }
 .icono-btn {
   display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px;
   border: 1px solid var(--borde); background: var(--superficie); color: var(--texto); cursor: pointer;

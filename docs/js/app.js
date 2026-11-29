@@ -439,27 +439,25 @@ function pintarConexiones() {
   cont.replaceChildren(...items.map(([nombre, est, titulo]) =>
     h('span', { class: `pastilla ${est}`, title: titulo }, h('i', { 'aria-hidden': 'true' }), h('span', {}, nombre),
       h('span', { class: 'solo-lector' }, `: ${titulo}`))));
-  if (modoDemo) cont.prepend(h('span', { class: 'pastilla demo' }, 'DEMO'));
+  if (modoDemo) cont.prepend(h('span', { class: 'pastilla demo', title: 'Modo demostración: historial simulado' }, 'Demo'));
+  // Nota al pie del Historial y el Análisis: desde qué hora el historial es simulado
+  const nota = modoDemo ? `Modo demo: historial anterior a las ${demo?.hasta ? formatoHora(demo.hasta) : 'ahora'} simulado.` : '';
+  for (const p of $$('[data-nota-demo]')) { p.hidden = !modoDemo; p.textContent = nota; }
 }
 
 function pintarAviso() {
   const a = $('#aviso');
   let contenido = null, tipo = 'info';
-  if (modoDemo) {
-    const desde = demo?.hasta ? ` hasta las ${formatoHora(demo.hasta)}` : '';
-    contenido = [h('span', {}, h('strong', {}, 'Modo demostración: '),
-      `el historial${desde} (gráficas, eventos pasados y análisis) es simulado. El estado en vivo, los controles y las fotos son reales.`,
-      fresco() ? '' : ' Ahora el invernadero no está enviando datos.'),
-      h('button', { class: 'btn chico', type: 'button', onclick: () => cambiarDemo(false) }, 'Ver solo datos reales')];
-  } else if (conexion.estadoConexion !== 'conectado') {
+  // Modo demo: sin banner (lo indican la pastilla "Demo" y la nota al pie del Historial y el Análisis)
+  if (conexion.estadoConexion !== 'conectado') {
     contenido = [h('span', {}, conexion.estadoConexion === 'error'
       ? 'No se pudo cargar la librería de conexión. Revisa tu internet y recarga la página.'
       : 'Conectando con el servidor…')];
     tipo = 'espera';
   } else if (!fresco()) {
     const ultimo = datos.estado ? ` Último dato ${hace(Date.now() - datos.estadoRecibido)}.` : ' Todavía no ha llegado ningún dato.';
-    contenido = [h('span', {}, h('strong', {}, 'El invernadero no está enviando datos.'), ` Puede estar apagado o sin internet.${ultimo}`),
-      h('button', { class: 'btn chico', type: 'button', onclick: () => cambiarDemo(true) }, 'Ver demostración')];
+    contenido = [h('span', {}, h('strong', {}, 'El invernadero no está enviando datos.'), ` Puede estar apagado o sin internet.${ultimo}`)];
+    if (!modoDemo) contenido.push(h('button', { class: 'btn chico', type: 'button', onclick: () => cambiarDemo(true) }, 'Ver demostración'));
     tipo = 'alerta';
   }
   if (!contenido) { a.hidden = true; return; }
