@@ -258,6 +258,12 @@
             <button class="btn chico" type="button" id="btnCsv2"><svg><use href="#i-descargar"/></svg><span>Descargar todo (CSV)</span></button>
             <button class="btn chico peligro" type="button" id="btnBorrarDatos">Borrar datos guardados</button>
           </div>
+          <p class="nota">Para pasar el historial a otro computador: exporta el respaldo aquí e impórtalo allá. Se junta con lo que ya haya, sin duplicar. No incluye la clave ni las fotos.</p>
+          <div class="botones">
+            <button class="btn chico" type="button" id="btnExportarRespaldo"><svg><use href="#i-descargar"/></svg><span>Exportar respaldo</span></button>
+            <button class="btn chico" type="button" id="btnImportarRespaldo"><span>Importar respaldo</span></button>
+            <input type="file" id="inRespaldo" accept=".json,application/json" hidden>
+          </div>
         </article>
 
         <article class="tarjeta">

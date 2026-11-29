@@ -68,6 +68,60 @@ export class Datos {
     if (this.espacio) ['muestras5', 'vivo', 'eventos', 'estado'].forEach(n => localStorage.removeItem(this.clave(n)));
   }
 
+  // ---------- Respaldo (pasar el historial a otro navegador o computador) ----------
+  // Arma un objeto con todo lo guardado. NO incluye la clave MQTT (esa se escribe
+  // a mano en Ajustes), así que el archivo se puede pasar sin riesgo.
+  respaldo() {
+    return { formato: 'invernadero-respaldo', version: 1, creado: Math.round(Date.now() / 1000),
+             muestras5: this.muestras5, vivo: this.vivo, eventos: this.eventos, config: this.config };
+  }
+
+  // Junta un respaldo con lo que ya hay, sin duplicar. Lo que ya estaba en este
+  // navegador se conserva; del respaldo solo se agregan los datos que faltan.
+  // Devuelve cuántos datos se agregaron de cada tipo.
+  importar(r) {
+    if (!r || r.formato !== 'invernadero-respaldo') throw new Error('El archivo no es un respaldo del invernadero.');
+    const numero = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
+    // Deja solo los campos conocidos (por si el archivo trae algo raro)
+    const limpiar = (m) => ({ ts: m.ts, t: numero(m.t), h: numero(m.h), s: numero(m.s),
+                              v: numero(m.v) ?? 0, r: numero(m.r) ?? 0, mv: numero(m.mv) ?? 0 });
+    const validas = (lista) => (Array.isArray(lista) ? lista : [])
+      .filter(m => m && typeof m.ts === 'number' && m.ts > 1700000000).map(limpiar);
+
+    // Muestras de 5 min: se agrega una si no hay ya otra a menos de medio paso (2,5 min)
+    const casillas = new Set(this.muestras5.map(m => Math.round(m.ts / PASO)));
+    let nMuestras = 0;
+    for (const m of validas(r.muestras5)) {
+      const k = Math.round(m.ts / PASO);
+      if (casillas.has(k)) continue;
+      casillas.add(k); this.muestras5.push(m); nMuestras++;
+    }
+    this.muestras5.sort((a, b) => a.ts - b.ts);
+
+    // Lecturas en vivo: se agrega una si no hay otra en el mismo segundo
+    const segundos = new Set(this.vivo.map(m => m.ts));
+    let nVivo = 0;
+    for (const m of validas(r.vivo)) {
+      if (segundos.has(m.ts)) continue;
+      segundos.add(m.ts); this.vivo.push(m); nVivo++;
+    }
+    this.vivo.sort((a, b) => a.ts - b.ts);
+
+    // Eventos: misma regla que ponerEventos()
+    const antes = this.eventos.length;
+    const lista = (Array.isArray(r.eventos) ? r.eventos : [])
+      .filter(e => e && typeof e.ts === 'number' && typeof e.txt === 'string')
+      .map(e => [e.ts, String(e.tipo ?? ''), e.txt]);
+    this.ponerEventos(lista);
+    const nEventos = this.eventos.length - antes;
+
+    if (!this.config && r.config && typeof r.config === 'object') this.config = r.config;
+    this.podar();
+    this.podarVivo(Math.round(Date.now() / 1000));   // lo de más de 6 h pasa a muestras de 5 min
+    this.guardarYa();
+    return { muestras: nMuestras, vivo: nVivo, eventos: nEventos };
+  }
+
   // ---------- Entradas ----------
   ponerConfig(c) { this.config = c; this.guardarPronto(); }
 

@@ -222,6 +222,18 @@ function instalarInterfaz() {
     pintarTodo();
   });
 
+  // Respaldo: pasar el historial guardado a otro computador
+  $('#btnExportarRespaldo').addEventListener('click', exportarRespaldo);
+  $('#btnImportarRespaldo').addEventListener('click', () => {
+    if (modoDemo) return aviso('Desactiva el modo demostración para importar datos reales.', 'error');
+    $('#inRespaldo').click();   // abre el selector de archivos
+  });
+  $('#inRespaldo').addEventListener('change', async (e) => {
+    const archivo = e.target.files[0];
+    e.target.value = '';        // así se puede volver a elegir el mismo archivo
+    if (archivo) await importarRespaldo(archivo);
+  });
+
   // Redibujar gráficas si cambia el ancho
   let anchoPrevio = 0;
   new ResizeObserver(([e]) => {
@@ -670,6 +682,32 @@ function descargarCsv(desde) {
   const blob = new Blob(['﻿' + aCsv(serie)], { type: 'text/csv;charset=utf-8' });
   const a = h('a', { href: URL.createObjectURL(blob), download: `invernadero-${new Date().toISOString().slice(0, 10)}.csv` });
   document.body.append(a); a.click(); a.remove();
+}
+
+// Descarga un archivo .json con todo el historial guardado en este navegador.
+// En modo demo no se permite: así los datos simulados nunca pasan a la vista real.
+function exportarRespaldo() {
+  if (modoDemo) return aviso('En modo demostración los datos son simulados: desactívalo para exportar los reales.', 'error');
+  if (!datos.muestras5.length && !datos.vivo.length) return aviso('No hay datos para exportar.', 'error');
+  const blob = new Blob([JSON.stringify(datos.respaldo())], { type: 'application/json' });
+  // Fecha y hora LOCAL en el nombre (toISOString daría la hora UTC, 5 h adelantada)
+  const d = new Date(), dos = (n) => String(n).padStart(2, '0');
+  const fecha = `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}_${dos(d.getHours())}-${dos(d.getMinutes())}`;
+  const a = h('a', { href: URL.createObjectURL(blob), download: `invernadero-respaldo-${fecha}.json` });
+  document.body.append(a); a.click(); a.remove();
+  aviso('Respaldo descargado. Impórtalo en el otro computador desde Ajustes.', 'ok');
+}
+
+// Lee un respaldo .json y lo junta con los datos de este navegador.
+async function importarRespaldo(archivo) {
+  try {
+    const r = JSON.parse(await archivo.text());
+    const n = datos.importar(r);
+    aviso(`Respaldo importado: ${n.muestras} muestras de 5 min, ${n.vivo} lecturas en vivo y ${n.eventos} eventos nuevos.`, 'ok');
+    pintarTodo();
+  } catch (err) {
+    aviso(err instanceof SyntaxError ? 'El archivo no es un respaldo válido.' : err.message, 'error');
+  }
 }
 
 // ======================================================================
