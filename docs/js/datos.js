@@ -12,6 +12,26 @@ const VIVO_MAX_S = 6 * 3600;      // 6 h de detalle
 const GUARDAR_MAX_S = 45 * 86400; // se guardan 45 días
 const MAX_EVENTOS = 1000;
 
+// Quita eventos repetidos y los deja ordenados por hora.
+// Por qué: la DevKit reenvía sus últimos 40 eventos cada vez que pasa algo nuevo,
+// y la hora de cada uno puede variar ±1 s entre un envío y otro (web.ino la
+// calcula juntando millis() y time(), que no avanzan sincronizados). Así, el
+// mismo riego llegaba con 1 s de diferencia y se contaba dos o tres veces.
+// Regla: mismo tipo y mismo texto a 2 s o menos = es el mismo evento.
+function sinRepetidos(eventos) {
+  const ordenados = eventos.slice().sort((a, b) => a.ts - b.ts);
+  const ultimaHora = new Map();   // "tipo|texto" -> hora del último que se guardó
+  const salida = [];
+  for (const e of ordenados) {
+    const k = `${e.tipo}|${e.txt}`;
+    const previa = ultimaHora.get(k);
+    if (previa != null && e.ts - previa <= 2) continue;   // repetido: se salta
+    ultimaHora.set(k, e.ts);
+    salida.push(e);
+  }
+  return salida;
+}
+
 export class Datos {
   // espacio: nombre para localStorage ('inv' real, null = no guardar, p. ej. demo)
   constructor(espacio) {
@@ -35,7 +55,8 @@ export class Datos {
     try {
       this.muestras5 = JSON.parse(localStorage.getItem(this.clave('muestras5')) || '[]');
       this.vivo = JSON.parse(localStorage.getItem(this.clave('vivo')) || '[]');
-      this.eventos = JSON.parse(localStorage.getItem(this.clave('eventos')) || '[]');
+      // sinRepetidos: limpia también los repetidos que se guardaron antes del arreglo
+      this.eventos = sinRepetidos(JSON.parse(localStorage.getItem(this.clave('eventos')) || '[]'));
       this.config = JSON.parse(localStorage.getItem(this.clave('config')) || 'null');
       const e = JSON.parse(localStorage.getItem(this.clave('estado')) || 'null');
       if (e) { this.estado = e.estado; this.estadoRecibido = e.recibido; }
@@ -160,12 +181,8 @@ export class Datos {
   // Eventos: [[ts, tipo, texto], ...]
   ponerEventos(lista) {
     if (!Array.isArray(lista)) return;
-    const vistos = new Set(this.eventos.map(e => `${e.ts}|${e.tipo}|${e.txt}`));
-    for (const [ts, tipo, txt] of lista) {
-      const k = `${ts}|${tipo}|${txt}`;
-      if (!vistos.has(k)) { vistos.add(k); this.eventos.push({ ts, tipo, txt }); }
-    }
-    this.eventos.sort((a, b) => a.ts - b.ts);
+    for (const [ts, tipo, txt] of lista) this.eventos.push({ ts, tipo, txt });
+    this.eventos = sinRepetidos(this.eventos);
     if (this.eventos.length > MAX_EVENTOS) this.eventos = this.eventos.slice(-MAX_EVENTOS);
     this.guardarPronto();
   }

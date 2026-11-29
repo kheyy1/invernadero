@@ -117,7 +117,13 @@ export function analizar({ serie, eventos, desde, hasta, config, estado }) {
   serie.forEach((m, i) => { ventS += w[i] * (m.v || 0) / 100; });
   const riegos = horasRiego(serie, eventos);
   const movs = horasMovimiento(serie, eventos);
-  const dias = Math.max(horasDatos / 24, 1 / 24);
+  // Días que abarcan los datos: del primer dato al último (muestras y riegos).
+  // No sirve dividir por las horas CON muestras: los eventos llegan aunque la
+  // página no haya estado abierta, y daba cifras absurdas (p. ej. "555 riegos por día"
+  // con 94 riegos repartidos en 3 días pero solo 6 h de muestras).
+  const tiempos = serie.map(m => m.ts).concat(riegos);
+  const abarca = tiempos.length ? (Math.max(...tiempos) - Math.min(...tiempos)) / 3600 : 0;
+  const dias = Math.max(horasDatos, abarca) / 24 || 1 / 24;
   const efect = efectividadRiego(serie, riegos);
 
   // Fracción de lecturas sin DHT11 (error del sensor)
@@ -129,7 +135,7 @@ export function analizar({ serie, eventos, desde, hasta, config, estado }) {
   const r = {
     temp, hum, suelo, horasDatos, horasRango,
     ventHoras: ventS / 3600, riegos, movs,
-    riegosPorDia: riegos.length / dias, efect, errDht, humAlta, tempCritica,
+    riegosPorDia: riegos.length / Math.max(dias, 1 / 24), efect, errDht, humAlta, tempCritica,
     tendT: tendencia(serie, 't'), tendH: tendencia(serie, 'h'), tendS: tendencia(serie, 's'),
     perfilT: perfilDiario(serie, 't'), perfilH: perfilDiario(serie, 'h'),
     recomendaciones: [], interpretacion: [], veredicto: null,
